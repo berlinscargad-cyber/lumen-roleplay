@@ -13,7 +13,7 @@ const DEFAULT_SETTINGS = {
   userName: "Amigo",
   assistantStyle: "balanced",
   geminiApiKey: "",
-  geminiModel: "gemini-2.5-flash",
+  geminiModel: "gemini-3.5-flash-lite",
   memoryEnabled: true
 };
 const TOOL_PROMPTS = {
@@ -49,6 +49,10 @@ let settings = {
   geminiApiKey: oldSettings.geminiApiKey || "",
   ...readStorage(STORAGE_KEYS.settings, {})
 };
+if (settings.geminiModel !== "gemini-3.5-flash-lite") {
+  settings.geminiModel = "gemini-3.5-flash-lite";
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+}
 let conversations = settings.memoryEnabled
   ? readStorage(STORAGE_KEYS.conversations, []).filter((item) => item && Array.isArray(item.messages))
   : [];
@@ -231,6 +235,11 @@ async function requestGeminiReply() {
   const data = await response.json();
   if (!response.ok) {
     const error = data.error?.message || `Error HTTP ${response.status}`;
+    if (/gemini-2\.5-flash|no longer available/i.test(error) && settings.geminiModel !== "gemini-3.5-flash-lite") {
+      settings.geminiModel = "gemini-3.5-flash-lite";
+      localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+      return requestGeminiReply();
+    }
     if (/API_KEY_INVALID|invalid api key|API key not valid/i.test(error)) {
       throw new Error("La clave API no es válida. Revisa los ajustes e inténtalo otra vez.");
     }
