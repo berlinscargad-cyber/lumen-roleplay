@@ -1,12 +1,27 @@
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
-
-const defaults = {
-  playerName: "Rowan",
-  narrativeStyle: "cinematic",
-  memoryEnabled: true,
+const CREATOR_CODE = "66880354";
+const STORAGE_KEYS = {
+  settings: "omnexis-settings",
+  conversations: "omnexis-conversations",
+  activeConversation: "omnexis-active-conversation",
+  creator: "omnexis-creator-mode",
+  instructions: "omnexis-creator-instructions",
+  research: "omnexis-research"
+};
+const DEFAULT_SETTINGS = {
+  userName: "Amigo",
+  assistantStyle: "balanced",
   geminiApiKey: "",
-  geminiModel: "gemini-2.5-flash"
+  geminiModel: "gemini-2.5-flash",
+  memoryEnabled: true
+};
+const TOOL_PROMPTS = {
+  summarize: "Resume el siguiente texto con precisión. Conserva las ideas importantes y adapta la longitud al contenido:\n\n",
+  rewrite: "Mejora este texto manteniendo su intención. Corrige claridad, gramática y fluidez, sin inventar datos:\n\n",
+  ideas: "Ayúdame a explorar ideas originales y prácticas sobre este tema. Incluye distintos enfoques y una recomendación para empezar:\n\n",
+  explain: "Explícame este tema con claridad, paso a paso y con un ejemplo sencillo. Si falta contexto, indícalo:\n\n",
+  translate: "Traduce el siguiente texto al inglés natural. Conserva el tono y el significado:\n\n"
 };
 
 function readStorage(key, fallback) {
@@ -18,351 +33,443 @@ function readStorage(key, fallback) {
   }
 }
 
-let settings = { ...defaults, ...readStorage("lumen-settings", {}) };
-let memories = settings.memoryEnabled ? readStorage("lumen-memories", []) : [];
-let loreNotes = readStorage("lumen-lore", []);
-let chatHistory = settings.memoryEnabled ? readStorage("lumen-chat", []) : [];
-let activeMode = "roleplay";
-let isSending = false;
-
-const chatArea = $("#chatArea");
-const input = $("#messageInput");
-const researchDialog = $("#researchDialog");
-const settingsDialog = $("#settingsDialog");
-
 function escapeHTML(value) {
   const element = document.createElement("div");
-  element.textContent = value;
+  element.textContent = String(value ?? "");
   return element.innerHTML;
 }
 
-function saveMemories() {
-  if (settings.memoryEnabled) localStorage.setItem("lumen-memories", JSON.stringify(memories));
-  renderMemories();
+function makeId() {
+  return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function renderMemories() {
-  const list = $("#memoryList");
-  if (!memories.length) {
-    list.innerHTML = '<p class="empty-state">Aún no hay recuerdos. Las decisiones importantes aparecerán aquí.</p>';
-    return;
-  }
-  list.innerHTML = memories.slice().reverse().map((memory) => `
-    <div class="memory-item">
-      <span>${escapeHTML(memory.type)} · ${escapeHTML(memory.time)}</span>
-      <p>${escapeHTML(memory.text)}</p>
-    </div>
-  `).join("");
+const oldSettings = readStorage("lumen-settings", {});
+let settings = {
+  ...DEFAULT_SETTINGS,
+  geminiApiKey: oldSettings.geminiApiKey || "",
+  ...readStorage(STORAGE_KEYS.settings, {})
+};
+let conversations = settings.memoryEnabled
+  ? readStorage(STORAGE_KEYS.conversations, []).filter((item) => item && Array.isArray(item.messages))
+  : [];
+let researchNotes = readStorage(STORAGE_KEYS.research, []);
+let creatorMode = localStorage.getItem(STORAGE_KEYS.creator) === "true";
+let creatorInstructions = localStorage.getItem(STORAGE_KEYS.instructions) || "";
+let isSending = false;
+let currentAssistantRow = null;
+let activeConversationId = settings.memoryEnabled
+  ? localStorage.getItem(STORAGE_KEYS.activeConversation)
+  : null;
+
+if (!conversations.length) {
+  conversations = [{ id: makeId(), title: "Nueva conversación", updatedAt: Date.now(), messages: [] }];
+}
+if (!conversations.some((item) => item.id === activeConversationId)) {
+  activeConversationId = conversations[0].id;
 }
 
-function addMemory(text, type = "Decisión") {
+function activeConversation() {
+  return conversations.find((item) => item.id === activeConversationId) || conversations[0];
+}
+
+function persistConversations() {
   if (!settings.memoryEnabled) return;
-  memories.push({
-    text,
-    type,
-    time: new Date().toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })
-  });
-  if (memories.length > 100) memories.shift();
-  saveMemories();
+  localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
+  localStorage.setItem(STORAGE_KEYS.activeConversation, activeConversationId);
 }
 
-function renderLore() {
-  const container = $("#loreNotes");
-  const allNotes = [
-    { title: "La puerta sellada", text: "Solo responde ante sangre real." },
-    ...loreNotes
-  ];
-  container.innerHTML = allNotes.map((note) => `
-    <button class="lore-note"><span>◆</span><div><strong>${escapeHTML(note.title)}</strong><p>${escapeHTML(note.text)}</p></div></button>
-  `).join("");
+function setCreatorMode(enabled) {
+  creatorMode = enabled;
+  localStorage.setItem(STORAGE_KEYS.creator, String(enabled));
+  $("#creatorTools").hidden = !enabled;
+  $("#creatorBadge").hidden = !enabled;
+  $("#profileButton").textContent = enabled ? "C" : "O";
+  $("#profileButton").title = enabled ? "Modo creador activado" : "Perfil OMNEXIS";
 }
 
-function appendMessage(text, role = "user", { persist = false, error = false, history = false } = {}) {
-  const row = document.createElement("div");
-  row.className = `message-row ${role}${error ? " error" : ""}`;
-  if (persist || history) row.dataset.history = "true";
-  if (role === "user") {
-    row.innerHTML = `<div class="message-content"><div class="message-author"><span>${escapeHTML(settings.playerName)}</span></div><p>${escapeHTML(text)}</p></div>`;
-  } else {
-    const name = activeMode === "chat" ? "Lumen · Conversación IA" : "Elara Veyne";
-    row.innerHTML = `<div class="character-avatar">${activeMode === "chat" ? "L" : "AE"}</div><div class="message-content"><div class="message-author"><strong>${name}</strong><span>Ahora</span></div><p>${escapeHTML(text)}</p></div>`;
+function renderMessages() {
+  const messages = $("#messages");
+  messages.replaceChildren();
+  for (const message of activeConversation().messages) {
+    messages.appendChild(createMessageElement(message));
   }
-  chatArea.appendChild(row);
-  chatArea.scrollTop = chatArea.scrollHeight;
-  if (persist) {
-    chatHistory.push({ role: role === "assistant" ? "model" : "user", text, mode: activeMode });
-    if (chatHistory.length > 200) chatHistory = chatHistory.slice(-200);
-    if (settings.memoryEnabled) localStorage.setItem("lumen-chat", JSON.stringify(chatHistory));
+  $("#welcome").hidden = activeConversation().messages.length > 0;
+  scrollToBottom();
+}
+
+function createMessageElement(message) {
+  const row = document.createElement("article");
+  row.className = `message ${message.role === "user" ? "user" : "assistant"}${message.error ? " error" : ""}`;
+  if (message.role === "assistant") {
+    row.innerHTML = `<div class="assistant-mark"><img src="./assets/omnexis-icon.svg" alt="" /></div><div class="message-body"><div class="message-label"><strong>OMNEXIS</strong><span>${creatorMode && message.asCreator ? "· Creador" : ""}</span></div><div class="message-text">${escapeHTML(message.text)}</div><div class="message-actions"><button type="button" data-copy>Copiar</button></div></div>`;
+    $("[data-copy]", row).addEventListener("click", async (event) => {
+      try {
+        await navigator.clipboard.writeText(message.text);
+        event.currentTarget.textContent = "Copiado";
+      } catch {
+        event.currentTarget.textContent = "No disponible";
+      }
+    });
+  } else {
+    row.innerHTML = `<div class="message-body"><div class="message-label"><strong>${escapeHTML(settings.userName)}</strong></div><div class="message-text">${escapeHTML(message.text)}</div></div>`;
   }
   return row;
 }
 
-function renderSavedChat() {
-  chatHistory.forEach((message) => {
-    const previousMode = activeMode;
-    activeMode = message.mode || "roleplay";
-    appendMessage(message.text, message.role === "model" ? "assistant" : "user", { history: true });
-    activeMode = previousMode;
+function addMessage(role, text, options = {}) {
+  const message = {
+    role,
+    text,
+    asCreator: creatorMode,
+    ...(options.error ? { error: true } : {})
+  };
+  activeConversation().messages.push(message);
+  if (role === "user" && activeConversation().messages.filter((item) => item.role === "user").length === 1) {
+    activeConversation().title = text.replace(/\s+/g, " ").slice(0, 38) || "Nueva conversación";
+  }
+  activeConversation().updatedAt = Date.now();
+  persistConversations();
+  $("#messages").appendChild(createMessageElement(message));
+  $("#welcome").hidden = true;
+  renderConversationList();
+  scrollToBottom();
+  return message;
+}
+
+function scrollToBottom() {
+  const container = $("#conversationScroll");
+  container.scrollTop = container.scrollHeight;
+}
+
+function renderConversationList() {
+  $("#conversationList").innerHTML = conversations
+    .slice()
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((item) => `<button class="conversation-item${item.id === activeConversationId ? " active" : ""}" type="button" data-id="${escapeHTML(item.id)}" title="${escapeHTML(item.title)}">${escapeHTML(item.title)}</button>`)
+    .join("");
+  $$(".conversation-item").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (isSending) return;
+      activeConversationId = button.dataset.id;
+      persistConversations();
+      renderConversationList();
+      renderMessages();
+      closeSidebar();
+    });
   });
-  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function startNewConversation() {
+  if (isSending) return;
+  const conversation = { id: makeId(), title: "Nueva conversación", updatedAt: Date.now(), messages: [] };
+  conversations.unshift(conversation);
+  conversations = conversations.slice(0, 50);
+  activeConversationId = conversation.id;
+  persistConversations();
+  renderConversationList();
+  renderMessages();
+  $("#messageInput").focus();
+  closeSidebar();
+}
+
+function renderMemory() {
+  const messages = conversations.flatMap((item) => item.messages.map((message) => ({
+    title: item.title,
+    text: message.text,
+    role: message.role,
+    updatedAt: item.updatedAt
+  }))).slice(-40).reverse();
+  $("#memoryCount").textContent = String(messages.length);
+  $("#savedList").innerHTML = messages.length
+    ? messages.map((message) => `<article class="saved-item"><strong>${escapeHTML(message.title)} · ${message.role === "user" ? escapeHTML(settings.userName) : "OMNEXIS"}</strong><p>${escapeHTML(message.text.slice(0, 400))}</p></article>`).join("")
+    : '<p class="empty-state">Todavía no hay conversaciones guardadas.</p>';
+}
+
+function newAssistantRow() {
+  const row = document.createElement("article");
+  row.className = "message assistant";
+  row.innerHTML = `<div class="assistant-mark"><img src="./assets/omnexis-icon.svg" alt="" /></div><div class="message-body"><div class="message-label"><strong>OMNEXIS</strong><span class="thinking">Pensando…</span></div></div>`;
+  $("#messages").appendChild(row);
+  scrollToBottom();
+  return row;
 }
 
 function buildSystemInstruction() {
-  const memoryContext = memories.slice(-35).map((memory) => `- ${memory.text}`).join("\n");
-  const loreContext = loreNotes.slice(-20).map((note) => `- ${note.title}: ${note.text}`).join("\n");
   const style = {
-    cinematic: "cinemático, evocador y visual",
-    immersive: "inmersivo, sensorial y natural",
-    concise: "conciso, dinámico y directo"
-  }[settings.narrativeStyle] || "inmersivo, sensorial y natural";
-
-  if (activeMode === "chat") {
-    return `Eres Lumen, una IA conversacional amable, inteligente y honesta. Responde en español, salvo que el usuario pida otro idioma. Este modo es conversación normal, no roleplay: no narres acciones ni hables como Elara. Sigue el tema del usuario, responde con contenido útil y pregunta solo si hace falta. Estilo: ${style}.\n\nLa historia de roleplay del usuario, si es relevante: La Forja de los Reinos; el Valle de la Espada; Elara Veyne es una guardiana de la Última Llama, antigua cartógrafa perseguida por el imperio. La puerta antigua solo responde ante sangre real.\n\nRecuerdos y contexto guardados:\n${memoryContext || "(sin recuerdos todavía)"}\n\nNotas del lore:\n${loreContext || "(sin notas añadidas)"}`;
-  }
-
-  return `Eres el motor narrativo de un roleplay interactivo en español. Interpreta a Elara Veyne y al mundo; nunca decidas lo que piensa, dice o hace el personaje del jugador. Reacciona específicamente a la acción y las palabras del usuario, mantén continuidad, consecuencias y personalidad. No reutilices respuestas genéricas; no repitas la misma escena. Escribe una respuesta narrativa viva, ${style}, de 2 a 4 párrafos, con diálogo y detalles sensoriales cuando encaje. No incluyas listas ni expliques que eres una IA.\n\nMundo: La Forja de los Reinos, fantasía de tono serio. Escena actual: atardecer en el Valle de la Espada; el campamento está en silencio y una puerta de piedra enterrada brilla bajo la arena. La espada vibra como advertencia. Elara Veyne, guardiana de la Última Llama y antigua cartógrafa perseguida por el imperio, es leal, perspicaz e imprudente. Kael está de guardia. La puerta solo responde ante sangre real. El jugador se llama ${settings.playerName}.\n\nRecuerdos persistentes:\n${memoryContext || "(sin recuerdos todavía)"}\n\nNotas de lore investigadas:\n${loreContext || "(sin notas añadidas)"}\n\nRespeta estos datos como canon. Si el usuario cambia de mundo o propone otro personaje/escenario, adapta el roleplay a su nueva premisa sin imponer la historia de Elara.`;
+    balanced: "equilibrada, clara, útil y natural",
+    friendly: "cercana, amable y alentadora",
+    professional: "profesional, precisa y directa",
+    creative: "imaginativa, expresiva y original"
+  }[settings.assistantStyle] || "clara, útil y natural";
+  const history = activeConversation().messages
+    .slice(-32)
+    .map((message) => `${message.role === "user" ? settings.userName : "OMNEXIS"}: ${message.text}`)
+    .join("\n");
+  const references = researchNotes.slice(-10).map((note) => `- ${note.title}: ${note.text}`).join("\n");
+  const creator = creatorMode
+    ? `\n\nEl usuario activó el modo creador de OMNEXIS. Reconócelo como el Creador y dirígete a él con respeto y cercanía. Es un modo de personalización, no significa que debas afirmar cosas falsas sobre tu origen. Sigue ayudando con normalidad y usa las instrucciones particulares del creador si son seguras y pertinentes:\n${creatorInstructions || "(sin instrucciones adicionales)"}`
+    : "";
+  return `Eres OMNEXIS, un asistente de inteligencia artificial general. Responde en español, salvo que el usuario solicite otro idioma. Ayuda con preguntas, escritura, explicación, ideas, traducción, programación y planificación. Sé ${style}, sigue el contexto de la conversación y estructura la respuesta para que sea fácil de entender. Distingue los hechos de las suposiciones; si no sabes algo o no puedes verificar información actual, dilo con claridad. Nunca inventes fuentes ni afirmes haber realizado acciones que no hiciste. El nombre del usuario es ${settings.userName}.${creator}\n\nContexto previo de esta conversación:\n${history || "(conversación nueva)"}\n\nReferencias de investigación guardadas:\n${references || "(sin referencias añadidas)"}`;
 }
 
 async function requestGeminiReply() {
   const model = encodeURIComponent(settings.geminiModel);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
-  const history = chatHistory.slice(-32).map((message) => ({
-    role: message.role,
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(settings.geminiApiKey)}`;
+  const contents = activeConversation().messages.slice(-34).map((message) => ({
+    role: message.role === "assistant" ? "model" : "user",
     parts: [{ text: message.text }]
   }));
-  const response = await fetch(url, {
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: buildSystemInstruction() }] },
-      contents: history,
-      generationConfig: { temperature: 0.9, maxOutputTokens: 1200 }
+      contents,
+      generationConfig: { temperature: 0.75, maxOutputTokens: 1800 }
     })
   });
   const data = await response.json();
   if (!response.ok) {
-    const message = data.error?.message || `Error HTTP ${response.status}`;
-    throw new Error(message);
+    const error = data.error?.message || `Error HTTP ${response.status}`;
+    if (/API_KEY_INVALID|invalid api key|API key not valid/i.test(error)) {
+      throw new Error("La clave API no es válida. Revisa los ajustes e inténtalo otra vez.");
+    }
+    if (/quota|rate limit|429/i.test(error)) {
+      throw new Error("Se alcanzó el límite temporal de Gemini. Espera un poco y vuelve a probar.");
+    }
+    throw new Error(`Gemini rechazó la solicitud: ${error}`);
   }
   const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
   if (!text) throw new Error("Gemini no devolvió una respuesta. Prueba otra vez.");
   return text;
 }
 
-function explainApiError(error) {
-  const message = error.message || "";
-  if (/API_KEY_INVALID|invalid api key|API key not valid/i.test(message)) {
-    return "La clave de Gemini no es válida. Revisa la clave en Ajustes y vuelve a intentarlo.";
-  }
-  if (/quota|rate limit|429/i.test(message)) {
-    return "Se alcanzó el límite temporal de Gemini. Espera un poco y vuelve a intentarlo.";
-  }
-  if (/failed to fetch|network|fetch/i.test(message)) {
-    return "No se pudo conectar con Gemini. Comprueba tu conexión e inténtalo otra vez.";
-  }
-  return `No se pudo obtener respuesta de Gemini: ${message}`;
+function showError(message) {
+  const row = document.createElement("article");
+  row.className = "message assistant error";
+  row.innerHTML = `<div class="assistant-mark"><img src="./assets/omnexis-icon.svg" alt="" /></div><div class="message-body"><div class="message-label"><strong>OMNEXIS</strong><span>Error</span></div><div class="message-text">${escapeHTML(message)}</div></div>`;
+  $("#messages").appendChild(row);
+  $("#welcome").hidden = true;
+  scrollToBottom();
 }
 
-function showError(message) {
-  const row = appendMessage(message, "assistant", { error: true });
-  const author = $(".message-author", row);
-  if (author) author.querySelector("strong").textContent = "Lumen · Error";
+function showNotice(message) {
+  const row = document.createElement("article");
+  row.className = "message assistant";
+  row.innerHTML = `<div class="assistant-mark"><img src="./assets/omnexis-icon.svg" alt="" /></div><div class="message-body"><div class="message-label"><strong>OMNEXIS</strong><span>Modo creador</span></div><div class="message-text">${escapeHTML(message)}</div></div>`;
+  $("#messages").appendChild(row);
+  $("#welcome").hidden = true;
+  scrollToBottom();
 }
 
 async function sendMessage(text) {
-  if (isSending) return;
-  isSending = true;
-  const send = $("#sendButton");
-  send.disabled = true;
-  $$(".mode-button").forEach((button) => { button.disabled = true; });
-  appendMessage(text, "user", { persist: true });
-  addMemory(text);
-  const pending = document.createElement("div");
-  pending.className = "message-row assistant pending";
-  pending.innerHTML = `<div class="character-avatar">${activeMode === "chat" ? "L" : "AE"}</div><div class="message-content"><div class="message-author"><strong>${activeMode === "chat" ? "Lumen" : "Elara Veyne"}</strong><span>Pensando…</span></div></div>`;
-  chatArea.appendChild(pending);
-  chatArea.scrollTop = chatArea.scrollHeight;
-
-  try {
-    const answer = await requestGeminiReply();
-    pending.remove();
-    appendMessage(answer, "assistant", { persist: true });
-  } catch (error) {
-    pending.remove();
-    showError(explainApiError(error));
-  } finally {
-    isSending = false;
-    send.disabled = false;
-    $$(".mode-button").forEach((button) => { button.disabled = false; });
-    input.focus();
-  }
-}
-
-$("#composer").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const text = input.value.trim();
   if (!text || isSending) return;
+  if (text.trim() === CREATOR_CODE) {
+    setCreatorMode(true);
+    $("#messageInput").value = "";
+    showNotice("Modo creador activado. Ahora te reconozco como Creador de OMNEXIS. Se han desbloqueado la personalización del asistente y la exportación de conversaciones.");
+    return;
+  }
+  if (text.trim().toLowerCase() === "/creador off") {
+    setCreatorMode(false);
+    $("#messageInput").value = "";
+    showNotice("Modo creador desactivado.");
+    return;
+  }
   if (!settings.geminiApiKey) {
-    $("#playerName").value = settings.playerName;
-    $("#narrativeStyle").value = settings.narrativeStyle;
-    $("#geminiApiKey").value = "";
-    $("#geminiModel").value = settings.geminiModel;
-    $("#memoryToggle").checked = settings.memoryEnabled;
-    settingsDialog.showModal();
+    $("#settingsDialog").showModal();
     $("#geminiApiKey").focus();
     return;
   }
-  input.value = "";
-  input.style.height = "38px";
-  sendMessage(text);
-});
 
-input.addEventListener("input", () => {
-  input.style.height = "38px";
-  input.style.height = `${Math.min(input.scrollHeight, 110)}px`;
-});
-input.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    $("#composer").requestSubmit();
+  isSending = true;
+  $("#sendButton").disabled = true;
+  $$(".tool-nav button, .quick-grid button, .new-chat").forEach((button) => { button.disabled = true; });
+  $("#welcome").hidden = true;
+  const userMessage = addMessage("user", text);
+  $("#messageInput").value = "";
+  $("#messageInput").style.height = "";
+  const pending = newAssistantRow();
+  try {
+    const answer = await requestGeminiReply();
+    pending.remove();
+    addMessage("assistant", answer);
+  } catch (error) {
+    pending.remove();
+    activeConversation().messages = activeConversation().messages.filter((message) => message !== userMessage);
+    persistConversations();
+    const lastRow = $("#messages .message.user:last-of-type");
+    lastRow?.remove();
+    $("#messageInput").value = text;
+    $("#messageInput").focus();
+    showError(error.message || "No se pudo conectar con Gemini.");
+  } finally {
+    isSending = false;
+    $("#sendButton").disabled = false;
+    $$(".tool-nav button, .quick-grid button, .new-chat").forEach((button) => { button.disabled = false; });
   }
-});
-
-$$(".suggestions button").forEach((button) => {
-  button.addEventListener("click", () => {
-    input.value = button.dataset.prompt;
-    input.focus();
-  });
-});
-
-$$(".rail-button[data-view]").forEach((button) => {
-  button.addEventListener("click", () => {
-    $$(".rail-button[data-view]").forEach((item) => item.classList.remove("active"));
-    button.classList.add("active");
-  });
-});
-
-$$(".mode-button").forEach((button) => {
-  button.addEventListener("click", () => {
-    activeMode = button.dataset.mode;
-    $$(".mode-button").forEach((item) => item.classList.toggle("active", item === button));
-    input.placeholder = activeMode === "chat"
-      ? "Pregúntale lo que quieras a Lumen…"
-      : "Qué haces, dices o piensas…";
-    $("#suggestions").hidden = activeMode === "chat";
-  });
-});
-
-$$(".context-tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    $$(".context-tab").forEach((item) => item.classList.remove("active"));
-    $$(".tab-page").forEach((page) => page.classList.remove("active"));
-    tab.classList.add("active");
-    $(`#${tab.dataset.tab}Page`).classList.add("active");
-  });
-});
-
-$("#memoryButton").addEventListener("click", () => {
-  $(".context-tab[data-tab='memory']").click();
-});
-
-$("#researchButton").addEventListener("click", () => {
-  researchDialog.showModal();
-  setTimeout(() => $("#researchInput").focus(), 50);
-});
+}
 
 function openSettings() {
-  $("#playerName").value = settings.playerName;
-  $("#narrativeStyle").value = settings.narrativeStyle;
+  $("#userName").value = settings.userName;
+  $("#assistantStyle").value = settings.assistantStyle;
   $("#geminiApiKey").value = settings.geminiApiKey;
   $("#geminiModel").value = settings.geminiModel;
   $("#memoryToggle").checked = settings.memoryEnabled;
-  settingsDialog.showModal();
+  $("#settingsDialog").showModal();
 }
 
+function closeSidebar() {
+  $("#sidebar").classList.remove("open");
+  $("#sidebarOverlay").classList.remove("visible");
+}
+
+function downloadText(filename, content, type = "text/plain") {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+$("#sendButton").addEventListener("click", () => sendMessage($("#messageInput").value.trim()));
+$("#messageInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    sendMessage($("#messageInput").value.trim());
+  }
+});
+$("#messageInput").addEventListener("input", () => {
+  const input = $("#messageInput");
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, 150)}px`;
+});
+
+$$("[data-tool]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (isSending) return;
+    const prompt = TOOL_PROMPTS[button.dataset.tool];
+    if (!prompt) return;
+    $("#messageInput").value = prompt;
+    $("#messageInput").focus();
+    $("#messageInput").dispatchEvent(new Event("input"));
+    closeSidebar();
+    if (window.innerWidth <= 680) $("#conversationScroll").scrollTop = $("#conversationScroll").scrollHeight;
+  });
+});
+
+$("#newChat").addEventListener("click", startNewConversation);
 $("#settingsButton").addEventListener("click", openSettings);
 $("#mobileSettingsButton").addEventListener("click", openSettings);
-
 $("#saveSettings").addEventListener("click", () => {
-  const memoryWasEnabled = settings.memoryEnabled;
+  const wasMemoryEnabled = settings.memoryEnabled;
   settings = {
-    ...settings,
-    playerName: $("#playerName").value.trim() || "Rowan",
-    narrativeStyle: $("#narrativeStyle").value,
+    userName: $("#userName").value.trim() || "Amigo",
+    assistantStyle: $("#assistantStyle").value,
     geminiApiKey: $("#geminiApiKey").value.trim(),
     geminiModel: $("#geminiModel").value,
     memoryEnabled: $("#memoryToggle").checked
   };
-  if (memoryWasEnabled && !settings.memoryEnabled) {
-    memories = [];
-    chatHistory = [];
-    localStorage.removeItem("lumen-memories");
-    localStorage.removeItem("lumen-chat");
-    $$(".message-row[data-history='true']", chatArea).forEach((message) => message.remove());
-    renderMemories();
+  if (!settings.memoryEnabled) {
+    localStorage.removeItem(STORAGE_KEYS.conversations);
+    localStorage.removeItem(STORAGE_KEYS.activeConversation);
+    conversations = [{ id: makeId(), title: "Nueva conversación", updatedAt: Date.now(), messages: [] }];
+    activeConversationId = conversations[0].id;
+  } else if (!wasMemoryEnabled) {
+    persistConversations();
   }
-  if (!memoryWasEnabled && settings.memoryEnabled) {
-    memories = readStorage("lumen-memories", []);
-    chatHistory = readStorage("lumen-chat", []);
-    renderSavedChat();
-    renderMemories();
-  }
-  localStorage.setItem("lumen-settings", JSON.stringify(settings));
-  settingsDialog.close();
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+  renderConversationList();
+  renderMessages();
+  $("#settingsDialog").close();
 });
 
+$("#mobileMenu").addEventListener("click", () => {
+  $("#sidebar").classList.add("open");
+  $("#sidebarOverlay").classList.add("visible");
+});
+$("#sidebarOverlay").addEventListener("click", closeSidebar);
+$("#memoryButton").addEventListener("click", () => {
+  renderMemory();
+  $("#memoryDialog").showModal();
+  closeSidebar();
+});
+$("#closeMemory").addEventListener("click", () => $("#memoryDialog").close());
 $("#clearMemory").addEventListener("click", () => {
-  memories = [];
-  chatHistory = [];
-  localStorage.removeItem("lumen-memories");
-  localStorage.removeItem("lumen-chat");
-  $$(".message-row[data-history='true']", chatArea).forEach((message) => message.remove());
-  renderMemories();
+  conversations = [{ id: makeId(), title: "Nueva conversación", updatedAt: Date.now(), messages: [] }];
+  activeConversationId = conversations[0].id;
+  persistConversations();
+  renderConversationList();
+  renderMessages();
+  renderMemory();
 });
 
-$("#researchSubmit").addEventListener("click", searchResearch);
-$("#researchInput").addEventListener("keydown", (event) => {
-  if (event.key === "Enter") { event.preventDefault(); searchResearch(); }
+$("#profileButton").addEventListener("click", () => {
+  if (creatorMode) {
+    $("#creatorTools").hidden = !$("#creatorTools").hidden;
+    return;
+  }
+  $("#messageInput").focus();
 });
+$("#customizeAssistant").addEventListener("click", () => {
+  $("#creatorInstructions").value = creatorInstructions;
+  $("#creatorDialog").showModal();
+});
+$("#saveCreatorInstructions").addEventListener("click", () => {
+  creatorInstructions = $("#creatorInstructions").value.trim();
+  localStorage.setItem(STORAGE_KEYS.instructions, creatorInstructions);
+  $("#creatorDialog").close();
+});
+$("#exportChat").addEventListener("click", () => {
+  const conversation = activeConversation();
+  const content = conversation.messages.map((message) =>
+    `${message.role === "user" ? settings.userName : "OMNEXIS"}:\n${message.text}`
+  ).join("\n\n");
+  downloadText(`${conversation.title.replace(/[^a-z0-9-]/gi, "-").slice(0, 32) || "conversacion"}.txt`, content);
+});
+$("#disableCreator").addEventListener("click", () => setCreatorMode(false));
 
-async function searchResearch() {
+$("#researchButton").addEventListener("click", () => $("#researchDialog").showModal());
+$("#researchSubmit").addEventListener("click", async () => {
   const query = $("#researchInput").value.trim();
   if (!query) return;
   const results = $("#researchResults");
-  results.innerHTML = '<p class="empty-state">Consultando fuentes…</p>';
+  results.innerHTML = '<p class="empty-state">Buscando información…</p>';
   try {
-    const url = `https://es.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&inprop=url&format=json&origin=*`;
+    const url = `https://es.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&format=json&origin=*`;
     const response = await fetch(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     const pages = data.query?.pages ? Object.values(data.query.pages) : [];
     if (!pages.length) {
-      results.innerHTML = '<p class="empty-state">No encontramos resultados. Prueba con un término más concreto.</p>';
+      results.innerHTML = '<p class="empty-state">No encontramos resultados. Prueba con otros términos.</p>';
       return;
     }
-    results.innerHTML = pages.map((page, index) => `
-      <div class="research-result">
-        <strong>${escapeHTML(page.title)}</strong>
-        <p>${escapeHTML((page.extract || "").slice(0, 230))}${page.extract?.length > 230 ? "…" : ""}</p>
-        <button type="button" data-index="${index}">Añadir al lore</button>
-      </div>
-    `).join("");
+    results.innerHTML = pages.map((page, index) => `<article class="research-result"><strong>${escapeHTML(page.title)}</strong><p>${escapeHTML((page.extract || "").slice(0, 250))}${page.extract?.length > 250 ? "…" : ""}</p><button type="button" data-page="${index}">Guardar como contexto</button></article>`).join("");
     $$(".research-result button", results).forEach((button) => {
       button.addEventListener("click", () => {
-        const page = pages[Number(button.dataset.index)];
-        loreNotes.push({ title: page.title, text: (page.extract || "").slice(0, 180) });
-        localStorage.setItem("lumen-lore", JSON.stringify(loreNotes));
-        renderLore();
-        addMemory(`Investigado: ${page.title}`, "Lore");
-        button.textContent = "Añadido";
-        button.disabled = true;
+        const page = pages[Number(button.dataset.page)];
+        researchNotes.push({ title: page.title, text: (page.extract || "").slice(0, 500) });
+        researchNotes = researchNotes.slice(-20);
+        localStorage.setItem(STORAGE_KEYS.research, JSON.stringify(researchNotes));
+        $("#messageInput").value = `Usa esta referencia si es útil: ${page.title}`;
+        $("#researchDialog").close();
+        $("#messageInput").focus();
       });
     });
   } catch {
-    results.innerHTML = '<p class="empty-state">No fue posible consultar Wikipedia. Revisa tu conexión e inténtalo de nuevo.</p>';
+    results.innerHTML = '<p class="empty-state">No se pudo consultar Wikipedia. Comprueba tu conexión e inténtalo otra vez.</p>';
   }
-}
+});
 
-renderMemories();
-renderLore();
-renderSavedChat();
+$("#researchInput").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); $("#researchSubmit").click(); }
+});
+
+$("#creatorTools").hidden = !creatorMode;
+$("#creatorBadge").hidden = !creatorMode;
+$("#profileButton").textContent = creatorMode ? "C" : "O";
+renderConversationList();
+renderMessages();
