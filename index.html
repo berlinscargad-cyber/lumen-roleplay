@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lumen — Narrativa viva</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22%23292a2e%22/><text x=%2232%22 y=%2246%22 text-anchor=%22middle%22 font-size=%2240%22 fill=%22%23f2eee5%22 font-family=%22serif%22>L</text></svg>" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Literata:opsz,wght@7..72,400;7..72,500;7..72,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <aside class="rail" aria-label="Navegación principal">
+      <button class="brand" aria-label="Lumen"><span>L</span></button>
+      <nav class="rail-nav">
+        <button class="rail-button active" data-view="chat" title="Historias">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5 3.5 21v-5A8.5 8.5 0 1 1 7 18.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg>
+        </button>
+        <button class="rail-button" data-view="library" title="Personajes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-4.2 3-6 7-6s6.3 1.8 7 6"/></svg>
+        </button>
+        <button class="rail-button" data-view="lore" title="Biblioteca">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5v-16ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5v-16Z"/></svg>
+        </button>
+      </nav>
+      <div class="rail-bottom">
+        <button class="rail-button" id="settingsButton" title="Configuración">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-2.6V20a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L7.6 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 6.4 14H6v-2.6h.4A1.7 1.7 0 0 0 8 10.4a1.7 1.7 0 0 0-.3-1.9L7.6 8l1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 12.4 5v-.2H15V5a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V14H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+        </button>
+        <button class="avatar" id="profileButton" title="Perfil">R</button>
+      </div>
+    </aside>
+
+    <main class="app-shell">
+      <section class="story-panel" id="storyPanel">
+        <header class="topbar">
+          <button class="mobile-brand brand" aria-label="Lumen"><span>L</span></button>
+          <div class="story-heading">
+            <button class="story-title" id="storyTitle" title="Cambiar historia">
+              La Forja de los Reinos
+              <svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+            </button>
+            <div class="story-meta"><span class="status-dot"></span><span id="storyStatus">Escena 4 · Atardecer</span></div>
+          </div>
+          <div class="top-actions">
+            <button class="icon-button" id="memoryButton" title="Memorias">
+              <svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-7 7c0 5 7 11 7 11s7-6 7-11a7 7 0 0 0-7-7Z"/><circle cx="12" cy="10" r="2"/></svg>
+            </button>
+            <button class="icon-button" id="researchButton" title="Investigar lore">
+              <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+            </button>
+            <button class="icon-button" id="moreButton" title="Más opciones">
+              <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="chat-area" id="chatArea">
+          <div class="scene-card" id="sceneCard">
+            <div class="scene-art" id="sceneArt" role="img" aria-label="Paisaje fantástico">
+              <div class="sun"></div>
+              <div class="mountains back"></div>
+              <div class="mountains front"></div>
+              <div class="mist"></div>
+              <span class="scene-tag">Capítulo IV</span>
+            </div>
+            <div class="scene-copy">
+              <p class="chapter-kicker">EL VALLE DE LA ESPADA</p>
+              <h1>La última luz del imperio</h1>
+              <p>El campamento está en silencio. Más allá de las ruinas, las banderas del norte ondean sobre la niebla.</p>
+            </div>
+          </div>
+
+          <div class="message-row assistant">
+            <div class="character-avatar">AE</div>
+            <div class="message-content">
+              <div class="message-author"><strong>Elara Veyne</strong><span>Hace un momento</span></div>
+              <p>La espada vibra una vez bajo tu mano. Una advertencia, quizá. Elara alza la mirada hacia el horizonte y aprieta la capa contra el viento.</p>
+              <p class="dialogue">—Tú también la oíste —dice—. No es una tormenta.</p>
+              <div class="action">Detrás de ella, una puerta de piedra comienza a brillar bajo la arena.</div>
+            </div>
+          </div>
+
+          <div class="message-row user">
+            <div class="message-content">
+              <div class="message-author"><span>Tú</span></div>
+              <p>Me acerco a la puerta. Si hay alguien del otro lado, quiero que sepa que no hemos venido a pedir permiso.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="suggestions" id="suggestions">
+            <button data-prompt="Intento descifrar las marcas antiguas de la puerta">Descifrar las marcas</button>
+            <button data-prompt="Pregunto a Elara qué sabe sobre este lugar">Preguntar a Elara</button>
+            <button data-prompt="Observo el campamento antes de actuar">Observar el entorno</button>
+          </div>
+          <form class="composer" id="composer">
+            <button type="button" class="add-button" id="addButton" title="Agregar">+</button>
+            <textarea id="messageInput" rows="1" maxlength="1000" placeholder="Qué haces, dices o piensas…"></textarea>
+            <button type="submit" class="send-button" id="sendButton" aria-label="Enviar">
+              <svg viewBox="0 0 24 24"><path d="m5 12 14-7-4.5 14-3-6-6.5-1Z"/><path d="m11.5 13 7.5-8"/></svg>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <aside class="context-panel" id="contextPanel">
+        <div class="context-tabs" role="tablist">
+          <button class="context-tab active" data-tab="world">Mundo</button>
+          <button class="context-tab" data-tab="memory">Memoria</button>
+        </div>
+
+        <div class="context-scroll">
+          <div class="tab-page active" id="worldPage">
+            <div class="character-profile">
+              <div class="profile-art">
+                <div class="portrait-silhouette"></div>
+              </div>
+              <div>
+                <span class="profile-label">PERSONAJE ACTUAL</span>
+                <h2>Elara Veyne</h2>
+              </div>
+            </div>
+            <p class="character-bio">Guardiana de la Última Llama. Antigua cartógrafa, ahora perseguida por el imperio que juró proteger.</p>
+            <div class="trait-row">
+              <span>Leal</span><span>Imprudente</span><span>Perspicaz</span>
+            </div>
+
+            <div class="context-section">
+              <div class="section-heading"><h3>Estado de la escena</h3><button id="editScene">Editar</button></div>
+              <div class="stat-card">
+                <div class="stat-icon danger">☉</div>
+                <div><span>Alerta</span><strong>Alta</strong></div>
+                <div class="stat-bar"><i style="width:72%"></i></div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-icon calm">◷</div>
+                <div><span>Tiempo restante</span><strong>Una noche</strong></div>
+              </div>
+            </div>
+
+            <div class="context-section">
+              <div class="section-heading"><h3>Personajes presentes</h3><button id="addCharacter">+ Añadir</button></div>
+              <div class="people-list" id="peopleList">
+                <div class="person"><div class="mini-avatar elara">AE</div><div><strong>Elara Veyne</strong><span>Aliada · Nerviosa</span></div><b>92%</b></div>
+                <div class="person"><div class="mini-avatar kael">K</div><div><strong>Kael</strong><span>Leal · En guardia</span></div><b>68%</b></div>
+              </div>
+            </div>
+
+            <div class="context-section lore-section">
+              <div class="section-heading"><h3>Notas recientes</h3></div>
+              <div id="loreNotes">
+                <button class="lore-note"><span>◆</span><div><strong>La puerta sellada</strong><p>Solo responde ante sangre real.</p></div></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-page" id="memoryPage">
+            <div class="memory-header">
+              <div><span class="profile-label">MEMORIA CORTA Y LARGA</span><h2>Recuerdos del mundo</h2></div>
+              <button id="clearMemory" title="Borrar memoria">Borrar</button>
+            </div>
+            <div class="memory-list" id="memoryList"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <dialog id="researchDialog">
+      <form method="dialog" class="dialog-card">
+        <div class="dialog-heading"><div><span class="profile-label">INVESTIGACIÓN REAL</span><h2>Consultar el conocimiento</h2></div><button value="cancel" class="dialog-close" aria-label="Cerrar">×</button></div>
+        <div class="research-search"><input id="researchInput" placeholder="Ej. arquitectura medieval, mitología nórdica…"><button id="researchSubmit" type="button">Buscar</button></div>
+        <div class="research-results" id="researchResults"><p class="empty-state">Busca un tema para añadir contexto realista a la escena.</p></div>
+      </form>
+    </dialog>
+
+    <dialog id="settingsDialog">
+      <form method="dialog" class="dialog-card settings-card">
+        <div class="dialog-heading"><div><span class="profile-label">CONFIGURACIÓN</span><h2>Personalizar Lumen</h2></div><button value="cancel" class="dialog-close" aria-label="Cerrar">×</button></div>
+        <label>Nombre del jugador<input id="playerName" value="Rowan"></label>
+        <label>Estilo narrativo<select id="narrativeStyle"><option value="cinematic">Cinemático</option><option value="immersive">Inmersivo</option><option value="concise">Conciso</option></select></label>
+        <label><input type="checkbox" id="memoryToggle" checked> Activar memoria persistente</label>
+        <button type="button" class="primary-action" id="saveSettings">Guardar cambios</button>
+      </form>
+    </dialog>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
