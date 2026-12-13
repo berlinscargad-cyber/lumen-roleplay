@@ -50,8 +50,8 @@
             <button class="icon-button" id="researchButton" title="Investigar lore">
               <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
             </button>
-            <button class="icon-button" id="moreButton" title="Más opciones">
-              <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+            <button class="icon-button mobile-settings" id="mobileSettingsButton" title="Configuración" aria-label="Configuración">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-2.6V20a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L7.6 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 6.4 14H6v-2.6h.4A1.7 1.7 0 0 0 8 10.4a1.7 1.7 0 0 0-.3-1.9L7.6 8l1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 12.4 5v-.2H15V5a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2V14H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
             </button>
           </div>
         </header>
@@ -91,6 +91,10 @@
         </div>
 
         <div class="composer-wrap">
+          <div class="mode-switch" role="group" aria-label="Modo de conversación">
+            <button type="button" class="mode-button active" data-mode="roleplay">✦ Roleplay</button>
+            <button type="button" class="mode-button" data-mode="chat">Conversación IA</button>
+          </div>
           <div class="suggestions" id="suggestions">
             <button data-prompt="Intento descifrar las marcas antiguas de la puerta">Descifrar las marcas</button>
             <button data-prompt="Pregunto a Elara qué sabe sobre este lugar">Preguntar a Elara</button>
@@ -160,7 +164,7 @@
           <div class="tab-page" id="memoryPage">
             <div class="memory-header">
               <div><span class="profile-label">MEMORIA CORTA Y LARGA</span><h2>Recuerdos del mundo</h2></div>
-              <button id="clearMemory" title="Borrar memoria">Borrar</button>
+              <button id="clearMemory" title="Borrar memoria e historial">Borrar todo</button>
             </div>
             <div class="memory-list" id="memoryList"></div>
           </div>
@@ -181,6 +185,9 @@
         <div class="dialog-heading"><div><span class="profile-label">CONFIGURACIÓN</span><h2>Personalizar Lumen</h2></div><button value="cancel" class="dialog-close" aria-label="Cerrar">×</button></div>
         <label>Nombre del jugador<input id="playerName" value="Rowan"></label>
         <label>Estilo narrativo<select id="narrativeStyle"><option value="cinematic">Cinemático</option><option value="immersive">Inmersivo</option><option value="concise">Conciso</option></select></label>
+        <label>Clave API de Google Gemini<input id="geminiApiKey" type="password" autocomplete="off" placeholder="Pega aquí tu clave API"></label>
+        <p class="settings-help">La clave se guarda únicamente en este navegador. No la compartas ni la añadas al repositorio. Puedes obtenerla en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
+        <label>Modelo<select id="geminiModel"><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.0-flash">Gemini 2.0 Flash</option></select></label>
         <label><input type="checkbox" id="memoryToggle" checked> Activar memoria persistente</label>
         <button type="button" class="primary-action" id="saveSettings">Guardar cambios</button>
       </form>
